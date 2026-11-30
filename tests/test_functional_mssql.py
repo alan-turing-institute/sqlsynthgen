@@ -17,15 +17,16 @@ import os
 from tempfile import mkstemp
 
 import yaml
+from pytest import mark
 from sqlalchemy import Column, MetaData, Table, Text
 from sqlalchemy import create_engine as sa_create_engine
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects import mssql as mssql_dialect  # noqa: PLC0415
 from sqlalchemy.schema import CreateTable
 
 from datafaker.make import make_src_stats, make_tables_file
 from datafaker.proposers.choice import ZipfChoiceProposer  # noqa: PLC0415
-from tests.utils import DatafakerTestCase, GeneratesDBTestCase, MsSqlMixin
+from tests.utils import GeneratesDBTestCase, MsSqlMixin
 
 _EXPECTED_TABLES = frozenset(
     {"manufacturer", "model", "string", "player", "signature_model"}
@@ -37,12 +38,12 @@ _EXPECTED_TABLES = frozenset(
 # ---------------------------------------------------------------------------
 
 
+@mark.mssql
 class MSSQLFunctionalTestCase(MsSqlMixin, GeneratesDBTestCase):
     """End-to-end tests exercising the full datafaker pipeline against SQL Server."""
 
     dump_file_path = "instrument.sql"
     database_name = "instrument"
-    dst_schema_name = "dst"
 
     def setUp(self) -> None:
         super().setUp()
@@ -53,18 +54,6 @@ class MSSQLFunctionalTestCase(MsSqlMixin, GeneratesDBTestCase):
             fh.write(
                 make_tables_file(self.dsn, self.schema, False, engine=self.sync_engine)
             )
-
-    def tearDown(self) -> None:
-        # Dispose connection pools so the next setUp can drop these databases.
-        if hasattr(self, "sync_engine"):
-            self.sync_engine.dispose()
-        if hasattr(self, "dst_engine") and self.dst_engine is not None:
-            self.dst_engine.dispose()
-        if self.database is not None:
-            self.database.close()
-        if self.dst_database is not None:
-            self.dst_database.close()
-        DatafakerTestCase.tearDown(self)
 
     # ------------------------------------------------------------------
     # Tests
@@ -110,9 +99,15 @@ class MSSQLFunctionalTestCase(MsSqlMixin, GeneratesDBTestCase):
         assert self.dst_engine is not None
         with self.dst_engine.connect() as conn:
             count = conn.execute(
-                text(f"SELECT COUNT(*) FROM {self.dst_schema_name}.manufacturer")
+                # pylint: disable=not-callable
+                select(func.count()).select_from(
+                    self.dst_metadata.tables["manufacturer"]
+                )
             ).scalar()
-        self.assertGreater(count, 0, "Expected rows in manufacturer after create-data")
+        assert count is not None
+        self.assertGreater(
+            int(count), 0, "Expected rows in manufacturer after create-data"
+        )
 
     def test_dialect_rand(self) -> None:
         """ChoiceProposer compiles its query with NEWID() not RANDOM() for mssql."""

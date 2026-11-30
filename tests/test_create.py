@@ -411,7 +411,6 @@ class CreateDataTestCase(RequiresDBTestCase):
     dump_file_path = "empty.sql"
     database_name = "empty"
     schema_name = "public"
-    dst_schema_name = "fake"
 
     def test_create_data_minimal(self) -> None:
         """Test creating one table with one PK column."""

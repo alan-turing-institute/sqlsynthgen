@@ -3,7 +3,6 @@ import asyncio
 import tempfile
 from pathlib import Path
 from typing import Any
-from unittest import SkipTest
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -21,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.mysql.types import INTEGER
 from sqlalchemy.dialects.postgresql import UUID
 
-from datafaker.db_utils import create_db_engine, get_sync_engine
+from datafaker.db_utils import get_sync_engine
 from datafaker.make import (
     _get_default_generator,
     _get_provider_for_column,
@@ -38,40 +37,20 @@ from tests.utils import (
 )
 
 
-class TestSerialize(DatafakerTestCase):
+class TestSerialize(RequiresDBTestCase):
     """Unit tests for serialize_metadata."""
 
     database_type = PostgresTestDb
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        skip_msg = cls.database_type.skip()
-        if skip_msg:
-            raise SkipTest(skip_msg)
-        cls.database_type.setup()
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.database = self.database_type()
-        self.database.open()
-        self.database.run_sql(self.get_abs_example_dir() / "date.sql")
-        self.engine = create_db_engine(self.database.get_dsn("date_tables"), None)
-
-    def tearDown(self) -> None:
-        self.database.close()
-        super().tearDown()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.database_type.final()
-        return super().tearDownClass()
+    dump_file_path = "date.sql"
+    database_name = "date_tables"
+    schema_name = "public"
 
     def test_metadata_to_dict(self) -> None:
         """Test metadata_to_dict."""
+        assert self.database is not None
         orm_yaml = make_tables_file(
             self.database.get_dsn("date_tables"),
-            schema_name=self.database.get_schema(),
+            schema_name=self.schema,
             views_to_tables=False,
             parquet_dir=None,
             engine=get_sync_engine(self.engine),
@@ -91,9 +70,10 @@ class TestSerialize(DatafakerTestCase):
 
     def test_views_to_dict(self) -> None:
         """Test views_to_tables."""
+        assert self.database is not None
         orm_yaml = make_tables_file(
             self.database.get_dsn("date_tables"),
-            schema_name=self.database.get_schema(),
+            schema_name=self.schema,
             views_to_tables=True,
             parquet_dir=None,
             engine=get_sync_engine(self.engine),
@@ -113,8 +93,8 @@ class TestSerialize(DatafakerTestCase):
     def test_views_to_dict_guess_keys(self) -> None:
         """Test views_to_tables with foreign keys and primary keys guessed."""
         orm_yaml = make_tables_file(
-            self.database.get_dsn("date_tables"),
-            schema_name=self.database.get_schema(),
+            self.dsn,
+            schema_name=self.schema,
             views_to_tables=True,
             parquet_dir=None,
             engine=get_sync_engine(self.engine),
@@ -128,8 +108,8 @@ class TestSerialize(DatafakerTestCase):
         """Test view_to_tables guesses keys only from parquet or views."""
         parquet_dir = self.get_abs_example_dir() / "duckdb" / "date"
         orm_yaml = make_tables_file(
-            self.database.get_dsn("date_tables"),
-            schema_name=self.database.get_schema(),
+            self.dsn,
+            schema_name=self.schema,
             views_to_tables=True,
             parquet_dir=parquet_dir,
             engine=get_sync_engine(self.engine),

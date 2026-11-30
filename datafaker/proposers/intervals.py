@@ -3,8 +3,9 @@ import datetime
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from snowflake.sqlalchemy.custom_types import TIMESTAMP_LTZ, TIMESTAMP_NTZ, TIMESTAMP_TZ
 from sqlalchemy import Column, Engine, MetaData, func, select
-from sqlalchemy.types import Date, DateTime
+from sqlalchemy.types import Date, DateTime, TypeEngine
 
 from datafaker.dialects import Random, SecondsDifference, StdDev
 from datafaker.proposers.base import (
@@ -394,6 +395,11 @@ class DateAfterProposer(Proposer):
         ]
 
 
+def is_date_time_type(t: TypeEngine):
+    """Determine if the type is a Date or DateTime."""
+    return isinstance(t, (Date, DateTime, TIMESTAMP_TZ, TIMESTAMP_LTZ, TIMESTAMP_NTZ))
+
+
 class DateAfterProposerFactory(ProposerFactory):
     """Makes proposers for dates after another anchor date."""
 
@@ -443,7 +449,7 @@ class DateAfterProposerFactory(ProposerFactory):
             return []
         column = columns[0]
         ct = get_column_type(column)
-        if not isinstance(ct, (Date, DateTime)):
+        if not is_date_time_type(ct):
             return []
         other_start_columns = _get_roles(self._config, column, "start")
         return [
@@ -579,7 +585,7 @@ class CopyProposerFactory(ProposerFactory):
         columns: list[Column],
         engine: Engine,
     ) -> Sequence[Proposer]:
-        """Get all proposers of dates that might be anchored to another column."""
+        """Get all proposers of copying from another column."""
         if len(columns) != 1:
             return []
         column = columns[0]

@@ -370,3 +370,9 @@ class ConfigureGeneratorsWithDateMsSqlTests(
     MsSqlMixin, ConfigureGeneratorsWithDateTests
 ):
     """Test `configure-generators` with `date.sql` with MS SQL."""
+
+
+class ConfigureGeneratorsWithDateSnowflakeTests(
+    SnowflakeMixin, ConfigureGeneratorsWithDateTests
+):
+    """Test `configure-generators` with `date.sql` with Snowflake."""

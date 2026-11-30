@@ -35,12 +35,11 @@ class DBFunctionalTestCaseBase(RequiresDBTestCase):
         """Pre-test setup."""
         super().setUp()
         self.make_destination_database()
-        dst_schema = self.schema or self.dst_schema_name
         self.env = {
             "SRC_DSN": self.dsn,
             "SRC_SCHEMA": self.schema,
             "DST_DSN": self.dst_dsn,
-            "DST_SCHEMA": dst_schema,
+            "DST_SCHEMA": self.dst_schema_name,
         }
         self.runner = CliRunner(
             mix_stderr=False,
@@ -456,7 +455,6 @@ class DBFunctionalTestCase(DBFunctionalTestCaseBase):
                 "unique_constraint_test: 2 rows created.",
                 "unique_constraint_test2: 2 rows created.",
                 "test_entity: 2 rows created.",
-                "",
             },
             self.get_output(completed_process),
         )

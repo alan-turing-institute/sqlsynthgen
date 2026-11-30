@@ -9,7 +9,6 @@ import sqlalchemy
 from sqlalchemy.schema import MetaData
 
 from datafaker.db_utils import create_db_engine, get_sync_engine
-from datafaker.utils import logger
 
 
 class TableWriter(ABC):
@@ -174,10 +173,6 @@ class CsvTableWriter(TableWriterIO):
         :param filename: The filename of the file to write to.
         :return: ``True`` on success, otherwise ``False``.
         """
-        if table.name not in self._metadata.tables:
-            logger.error("%s is not a table described in the ORM file", table.name)
-            return False
-        table = self._metadata.tables[table.name]
         csv_out = csv.writer(out, quoting=csv.QUOTE_MINIMAL)
         csv_out.writerow(table.columns.keys())
         with self.connect() as connection:

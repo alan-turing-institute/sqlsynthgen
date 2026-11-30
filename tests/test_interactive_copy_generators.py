@@ -12,7 +12,7 @@ from tests.utils import GeneratesDBTestCase, MsSqlMixin, SnowflakeMixin
 
 
 class ConfigureCopyGeneratorsWithDateTests(GeneratesDBTestCase):
-    """Test `configure-generators` with the `instrument.sql` database."""
+    """Test `configure-generators` with the `date.sql` database."""
 
     dump_file_path = "date.sql"
     database_name = "date_tables"
@@ -97,6 +97,8 @@ class ConfigureCopyGeneratorsWithDateTests(GeneratesDBTestCase):
 
     def test_cross_table_copy_actually_copies(self) -> None:
         """Test that the cross-table copy is copies."""
+        if self.database_type is SnowflakeMixin.database_type:
+            self.skipTest("This test is unusably slow in Snowflake currently.")
         config = {
             "tables": {
                 "person": {

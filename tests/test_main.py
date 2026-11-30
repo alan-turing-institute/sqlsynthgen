@@ -515,7 +515,6 @@ class TestsCliCreate(GeneratesDBTestCase):
     """Tests that use the CLI to generate output in the destination database."""
 
     use_temporary_cwd = True
-    dst_schema_name = "fake.dstschema"
 
     def setUp(self) -> None:
         """Set the runner with the environment variables we need."""
@@ -526,7 +525,7 @@ class TestsCliCreate(GeneratesDBTestCase):
                 "SRC_DSN": self.dsn,
                 "SRC_SCHEMA": None,
                 "DST_DSN": self.dst_dsn,
-                "DST_SCHEMA": None,
+                "DST_SCHEMA": self.dst_schema_name,
             },
         )
 

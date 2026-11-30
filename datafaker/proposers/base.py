@@ -491,8 +491,8 @@ class Buckets:
                 engine,
                 table,
                 column,
-                result.mean,
-                result.stddev,
+                float(result.mean),
+                float(result.stddev),
                 getattr(result, "count"),
                 anchor_relation,
             )

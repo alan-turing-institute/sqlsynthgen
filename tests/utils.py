@@ -17,7 +17,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import mkdtemp, mkstemp
 from typing import Any, Iterable, Mapping
-from unittest import SkipTest, TestCase
+from unittest import TestCase
 
 import duckdb
 import parsy
@@ -517,7 +517,7 @@ class SnowflakeTestDb(TestDatabaseBase):
     """Test Snowflake database."""
 
     _SQL_REMOVALS_RE = re.compile(
-        r"^(CREATE DATABASE .*;)|(\\.*)|(ALTER [^;]*;)|(\bUSING\s+btree)|(\-\-.*$)",
+        r"^(CREATE DATABASE .*;)|(\\.*)|(ALTER [^;]* OWNER TO [^;]*;)|(\bUSING\s+btree)|(\-\-.*$)",
         re.MULTILINE,
     )
     # Postgres' default stupid time format, ignoring time zone for now
@@ -526,6 +526,7 @@ class SnowflakeTestDb(TestDatabaseBase):
     )
     _EOL_RE = re.compile(r";$", re.MULTILINE)
     _PUBLIC_SCHEMA = re.compile(r"(\s)public\.")
+    _ALTER_TABLE = re.compile(r"(ALTER\s+TABLE\s+)ONLY\s+")
     _CREATE_TABLE = re.compile(
         r"\bCREATE[ \r\n\t]+TABLE[ \r\n\t]+([a-zA-Z_0-9.]+)[ \r\n\t]*\(([^;]*)\)"
     )
@@ -611,13 +612,15 @@ class SnowflakeTestDb(TestDatabaseBase):
         """Start the test database"""
         self.close()
         assert self._schema_name
-        self.execute_snowflake([CreateSchema(self._schema_name)])
+        if not self.execute_snowflake([CreateSchema(self._schema_name)]):
+            logger.error("Could not create schema")
         self._open_schema_name = self._schema_name
 
     def close(self) -> None:
         """Tear down the test database."""
         if self._open_schema_name is not None:
-            self.execute_snowflake([DropSchema(self._open_schema_name)])
+            if not self.execute_snowflake([DropSchema(self._open_schema_name)]):
+                logger.error("Could not drop schema")
             self._open_schema_name = None
 
     def get_dsn(self, database_name: str | None) -> str:
@@ -646,7 +649,7 @@ class SnowflakeTestDb(TestDatabaseBase):
         table_column_list: dict[str, list[str]] = {}
         table_to_data: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for line1 in self._EOL_RE.split(sanitized):
-            line = line1.strip()
+            line = self._ALTER_TABLE.sub(lambda m: m.group(1), line1.strip())
             if create_table := self._CREATE_TABLE.search(line):
                 table_name, table_defn = create_table.groups()
                 table_column_list[table_name] = self._TABLE_COLUMNS.findall(table_defn)
@@ -864,21 +867,7 @@ class RequiresDBTestCase(
     reflected from that engine.
     """
 
-    database_type: type[TestDatabaseBase] = PostgresTestDb
-    dst_schema_name: str | None = None
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        skip_msg = cls.database_type.skip()
-        if skip_msg:
-            raise SkipTest(skip_msg)
-        cls.database_type.setup()
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.database_type.final()
-        super().tearDownClass()
+    database_type = PostgresTestDb
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Initialise RequiresDBTestCase."""
@@ -896,7 +885,17 @@ class RequiresDBTestCase(
         """Get the schema name if it exists."""
         if self.database is None:
             return None
+        if self.schema_name is not None:
+            return self.schema_name
+        # Snowflake, for example, makes its own schema name for each test database
         return self.database.get_schema()
+
+    @property
+    def dst_schema_name(self) -> str | None:
+        """Get the schema name for the destination database."""
+        if self.dst_database is None:
+            return None
+        return self.dst_database.get_schema()
 
     @property
     def dst_dsn(self) -> str:
@@ -913,6 +912,11 @@ class RequiresDBTestCase(
         )
         self.sync_engine = get_sync_engine(self.engine)
 
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.database_type.setup()
+        return super().setUpClass()
+
     def setUp(self) -> None:
         super().setUp()
         set_active_theme(ThemeEntry.NONE)
@@ -923,7 +927,23 @@ class RequiresDBTestCase(
         if self.dump_file_path is not None:
             self.database.run_sql(self.get_abs_example_dir() / self.dump_file_path)
         self._create_engine()
-        self.metadata.reflect(self.sync_engine, schema=self.schema)
+        self.metadata.reflect(self.sync_engine)
+
+    def tearDown(self) -> None:
+        assert self.database is not None
+        if hasattr(self, "sync_engine"):
+            self.sync_engine.dispose()
+        if self.dst_engine is not None:
+            self.dst_engine.dispose()
+        if self.dst_database is not None:
+            self.dst_database.close()
+        self.database.close()
+        super().tearDown()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        super().tearDownClass()
+        cls.database_type.final()
 
     def sql(self, sql: str) -> None:
         """
@@ -961,17 +981,6 @@ class RequiresDBTestCase(
             self.dst_database.open()
         self.dst_database.create_empty()
         self._create_engine_dst()
-
-    def tearDown(self) -> None:
-        assert self.database is not None
-        if hasattr(self, "sync_engine"):
-            self.sync_engine.dispose()
-        if self.dst_engine is not None:
-            self.dst_engine.dispose()
-        if self.dst_database is not None:
-            self.dst_database.close()
-        self.database.close()
-        super().tearDown()
 
     @property
     def dsn(self) -> str:

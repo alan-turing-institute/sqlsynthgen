@@ -308,7 +308,7 @@ class ContinuousLogDistributionProposerFactory(ContinuousDistributionProposerFac
         buckets: Buckets,
     ) -> Sequence[Proposer]:
         col = case(
-            (column > 0, func.log(column)),
+            (column > 0, LogNatural(column)),
             else_=null(),
         )
         stmt = select(
